@@ -7,23 +7,31 @@ from datetime import datetime
 st.set_page_config(page_title="Buku Kas Pribadi", layout="wide")
 st.title("💸 Catatan Pendapatan & Pengeluaran")
 
-# --- KREDENSIAL JSONBIN ---
-#BIN_ID = st.secrets["jsonbin"]["bin_id"]
-API_KEY = st.secrets["jsonbin"]["api_key"]
-URL = f"https://api.jsonbin.io/v3/b/{BIN_ID}"
+# --- VALIDASI KREDENSIAL JSONBIN ---
+# Menggunakan try-except untuk menangkap error jika penamaan key tidak sesuai
+try:
+    # Pastikan huruf besar/kecil di secrets.toml sama persis dengan yang di bawah ini
+    BIN_ID = st.secrets["jsonbin"]["bin_id"]
+    API_KEY = st.secrets["jsonbin"]["api_key"]
+    URL = f"https://api.jsonbin.io/v3/b/{BIN_ID}"
 
-HEADERS = {
-    "X-Master-Key": API_KEY,
-    "Content-Type": "application/json"
-}
+    HEADERS = {
+        "X-Master-Key": API_KEY,
+        "Content-Type": "application/json"
+    }
+except KeyError as e:
+    st.error(f"Kunci Rahasia (Secret Key) tidak ditemukan: {e}")
+    st.warning("Pastikan format di Streamlit Cloud Secrets sama persis (perhatikan huruf besar/kecil).")
+    st.stop() # Menghentikan aplikasi secara aman tanpa memunculkan error NameError
+except Exception as e:
+    st.error(f"Terjadi kesalahan sistem: {e}")
+    st.stop()
 
 # --- FUNGSI BACA & TULIS KE AWAN ---
-@st.cache_data(ttl=0) # Memastikan data selalu segar saat dipanggil
 def load_data():
     try:
         response = requests.get(URL, headers=HEADERS)
         if response.status_code == 200:
-            # JSONBin v3 membungkus data asli di dalam properti "record"
             return response.json().get("record", [])
         return []
     except Exception as e:
@@ -36,7 +44,6 @@ def save_data(data):
         if response.status_code == 200:
             return True
         else:
-            # Baris ini akan menampilkan pesan error asli dari JSONBin
             st.error(f"Detail Error API: Kode {response.status_code} | {response.text}")
             return False
     except Exception as e:
@@ -70,10 +77,8 @@ with col1:
                     "nominal": nominal,
                     "keterangan": keterangan
                 }
-                # Tambahkan transaksi ke list yang ada di memori
                 data.append(transaksi_baru)
                 
-                # Push seluruh list ke JSONBin
                 if save_data(data):
                     st.success("Transaksi berhasil disimpan ke awan!")
                     st.rerun()
@@ -88,6 +93,9 @@ with col2:
     
     if len(data) > 0:
         df = pd.DataFrame(data)
+        
+        # Pengamanan: Pastikan kolom nominal bertipe numerik sebelum dijumlahkan
+        df['nominal'] = pd.to_numeric(df['nominal'], errors='coerce').fillna(0)
         
         total_masuk = df[df['tipe'] == 'Pemasukan']['nominal'].sum()
         total_keluar = df[df['tipe'] == 'Pengeluaran']['nominal'].sum()
