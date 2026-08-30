@@ -108,6 +108,9 @@ with col2:
         # Pengamanan tipe data
         df['nominal'] = pd.to_numeric(df['nominal'], errors='coerce').fillna(0)
         
+        # UBAH TEKS MENJADI FORMAT TANGGAL
+        df['tanggal'] = pd.to_datetime(df['tanggal'], errors='coerce').dt.date
+        
         # Hitung Total
         total_masuk = df[df['tipe'] == 'Pemasukan']['nominal'].sum()
         total_keluar = df[df['tipe'] == 'Pengeluaran']['nominal'].sum()
