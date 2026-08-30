@@ -8,7 +8,7 @@ st.set_page_config(page_title="Buku Kas Pribadi", layout="wide")
 st.title("💸 Catatan Pendapatan & Pengeluaran")
 
 # --- KREDENSIAL JSONBIN ---
-BIN_ID = st.secrets["jsonbin"]["bin_id"]
+#BIN_ID = st.secrets["jsonbin"]["bin_id"]
 API_KEY = st.secrets["jsonbin"]["api_key"]
 URL = f"https://api.jsonbin.io/v3/b/{BIN_ID}"
 
