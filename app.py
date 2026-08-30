@@ -10,6 +10,77 @@ st.set_page_config(page_title="Buku Kas Pribadi", layout="wide")
 st.title("💸 Catatan Pendapatan & Pengeluaran")
 
 # --- VALIDASI KREDENSIAL JSONBIN ---
+
+# --- SUNTIKAN CSS TEMA IQAIR ---
+st.markdown("""
+<style>
+    /* 1. Mengimpor Font 'Inter' dari Google Fonts */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+    /* 2. Menerapkan Font ke Seluruh Aplikasi */
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
+    }
+
+    /* 3. Mengubah Warna Latar Belakang (Soft Gray ala IQAir) */
+    .stApp {
+        background-color: #F4F7F6;
+    }
+
+    /* 4. Menata Gaya Kartu Metrik (Saldo, Pemasukan, Pengeluaran) */
+    div[data-testid="stMetric"] {
+        background-color: #FFFFFF;
+        border-radius: 12px;
+        padding: 15px 20px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.04);
+        border: 1px solid #E5E7EB;
+        transition: transform 0.2s ease-in-out;
+    }
+    
+    /* Efek melayang saat kursor diarahkan ke kartu metrik */
+    div[data-testid="stMetric"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    /* 5. Mempercantik Tombol (Warna Biru Modern) */
+    .stButton > button {
+        background-color: #0B5ED7;
+        color: white;
+        border-radius: 8px;
+        font-weight: 600;
+        border: none;
+        padding: 0.5rem 1rem;
+        transition: all 0.3s ease;
+    }
+    
+    .stButton > button:hover {
+        background-color: #094eb3;
+        box-shadow: 0 4px 8px rgba(11, 94, 215, 0.3);
+        color: white;
+    }
+    
+    /* Tombol Hapus (Warna Merah) */
+    button[kind="primary"] {
+        background-color: #DC3545;
+    }
+    button[kind="primary"]:hover {
+        background-color: #bb2d3b;
+        box-shadow: 0 4px 8px rgba(220, 53, 69, 0.3);
+    }
+
+    /* 6. Mempercantik Formulir Input */
+    div[data-testid="stForm"] {
+        background-color: #FFFFFF;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.04);
+        border: 1px solid #E5E7EB;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
 try:
     BIN_ID = st.secrets["jsonbin"]["bin_id"]
     API_KEY = st.secrets["jsonbin"]["api_key"]
