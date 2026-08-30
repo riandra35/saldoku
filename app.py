@@ -143,7 +143,7 @@ with col1:
     with st.form(key="form_transaksi", clear_on_submit=True):
         tanggal = st.date_input("Tanggal", datetime.today())
         tipe = st.radio("Tipe Transaksi", ["Pemasukan", "Pengeluaran"], horizontal=True)
-        kategori = st.selectbox("Kategori", ["Gaji", "Makanan", "Transportasi", "Utilitas", "Hiburan", "Investasi", "Lainnya"])
+        kategori = st.selectbox("Kategori", ["Gaji", "Belanja Istri", "Makanan", "Transportasi", "Utilitas", "Hiburan", "Investasi", "Lainnya"])
         nominal = st.number_input("Nominal (Rp)", min_value=0, step=10000)
         keterangan = st.text_input("Keterangan")
         
