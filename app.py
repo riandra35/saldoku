@@ -2,15 +2,15 @@ import streamlit as st
 import pandas as pd
 import requests
 from datetime import datetime
+import plotly.express as px
+import uuid
 
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(page_title="Buku Kas Pribadi", layout="wide")
 st.title("💸 Catatan Pendapatan & Pengeluaran")
 
 # --- VALIDASI KREDENSIAL JSONBIN ---
-# Menggunakan try-except untuk menangkap error jika penamaan key tidak sesuai
 try:
-    # Pastikan huruf besar/kecil di secrets.toml sama persis dengan yang di bawah ini
     BIN_ID = st.secrets["jsonbin"]["bin_id"]
     API_KEY = st.secrets["jsonbin"]["api_key"]
     URL = f"https://api.jsonbin.io/v3/b/{BIN_ID}"
@@ -22,12 +22,13 @@ try:
 except KeyError as e:
     st.error(f"Kunci Rahasia (Secret Key) tidak ditemukan: {e}")
     st.warning("Pastikan format di Streamlit Cloud Secrets sama persis (perhatikan huruf besar/kecil).")
-    st.stop() # Menghentikan aplikasi secara aman tanpa memunculkan error NameError
+    st.stop()
 except Exception as e:
     st.error(f"Terjadi kesalahan sistem: {e}")
     st.stop()
 
 # --- FUNGSI BACA & TULIS KE AWAN ---
+@st.cache_data(ttl=0)
 def load_data():
     try:
         response = requests.get(URL, headers=HEADERS)
@@ -51,10 +52,19 @@ def save_data(data):
         return False
 
 # Memuat data
-data = load_data()
+if 'data' not in st.session_state:
+    st.session_state.data = load_data()
 
-# --- TATA LETAK: DUA KOLOM ---
-col1, col2 = st.columns([1, 2])
+# Fungsi untuk menghapus item
+def delete_transaction(item_id):
+    st.session_state.data = [item for item in st.session_state.data if item.get('id') != item_id]
+    if save_data(st.session_state.data):
+        st.toast("Transaksi berhasil dihapus!", icon="🗑️")
+    else:
+        st.error("Gagal menghapus di cloud.")
+
+# --- TATA LETAK: DUA KOLOM UTAMA ---
+col1, col2 = st.columns([1, 2.5])
 
 # KOLOM 1: FORMULIR INPUT
 with col1:
@@ -62,7 +72,7 @@ with col1:
     with st.form(key="form_transaksi", clear_on_submit=True):
         tanggal = st.date_input("Tanggal", datetime.today())
         tipe = st.radio("Tipe Transaksi", ["Pemasukan", "Pengeluaran"], horizontal=True)
-        kategori = st.selectbox("Kategori", ["Gaji", "Makanan", "Transportasi", "Utilitas", "Hiburan", "Lainnya"])
+        kategori = st.selectbox("Kategori", ["Gaji", "Makanan", "Transportasi", "Utilitas", "Hiburan", "Investasi", "Lainnya"])
         nominal = st.number_input("Nominal (Rp)", min_value=0, step=10000)
         keterangan = st.text_input("Keterangan")
         
@@ -71,36 +81,39 @@ with col1:
         if submit_button:
             if nominal > 0:
                 transaksi_baru = {
+                    "id": str(uuid.uuid4()), # Memberikan ID unik untuk keperluan edit/hapus
                     "tanggal": str(tanggal),
                     "tipe": tipe,
                     "kategori": kategori,
                     "nominal": nominal,
                     "keterangan": keterangan
                 }
-                data.append(transaksi_baru)
+                st.session_state.data.append(transaksi_baru)
                 
-                if save_data(data):
-                    st.success("Transaksi berhasil disimpan ke awan!")
+                if save_data(st.session_state.data):
+                    st.success("Tersimpan!")
                     st.rerun()
                 else:
-                    st.error("Terjadi kesalahan saat menyimpan ke awan.")
+                    st.session_state.data.pop() # Rollback jika gagal simpan
             else:
                 st.error("Nominal harus lebih dari 0!")
 
-# KOLOM 2: RINGKASAN & TABEL
+# KOLOM 2: RINGKASAN, GRAFIK & MANAJEMEN TABEL
 with col2:
     st.subheader("Ringkasan Keuangan")
     
-    if len(data) > 0:
-        df = pd.DataFrame(data)
+    if len(st.session_state.data) > 0:
+        df = pd.DataFrame(st.session_state.data)
         
-        # Pengamanan: Pastikan kolom nominal bertipe numerik sebelum dijumlahkan
+        # Pengamanan tipe data
         df['nominal'] = pd.to_numeric(df['nominal'], errors='coerce').fillna(0)
         
+        # Hitung Total
         total_masuk = df[df['tipe'] == 'Pemasukan']['nominal'].sum()
         total_keluar = df[df['tipe'] == 'Pengeluaran']['nominal'].sum()
         saldo = total_masuk - total_keluar
         
+        # Tampilkan Kartu Metrik
         metrik_1, metrik_2, metrik_3 = st.columns(3)
         metrik_1.metric("Pemasukan", f"Rp {total_masuk:,.0f}")
         metrik_2.metric("Pengeluaran", f"Rp {total_keluar:,.0f}")
@@ -108,8 +121,83 @@ with col2:
         
         st.divider()
         
-        st.markdown("**Riwayat Transaksi**")
+        # --- BAGIAN GRAFIK VISUALISASI ---
+        st.markdown("##### 📊 Analisis Pengeluaran per Kategori")
+        df_pengeluaran = df[df['tipe'] == 'Pengeluaran']
+        
+        if not df_pengeluaran.empty:
+            # Mengelompokkan data berdasarkan kategori
+            df_grouped = df_pengeluaran.groupby('kategori', as_index=False)['nominal'].sum()
+            
+            fig = px.pie(
+                df_grouped, 
+                values='nominal', 
+                names='kategori', 
+                hole=0.4, # Membuat donut chart
+                color_discrete_sequence=px.colors.qualitative.Pastel
+            )
+            fig.update_traces(textposition='inside', textinfo='percent+label')
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Belum ada data pengeluaran untuk ditampilkan pada grafik.")
+            
+        st.divider()
+        
+        # --- BAGIAN MANAJEMEN TABEL (EDIT/HAPUS) ---
+        st.markdown("##### 📝 Manajemen Riwayat Transaksi")
+        
+        # Tampilkan tabel yang lebih rapi
         df_tampil = df.sort_values(by="tanggal", ascending=False).reset_index(drop=True)
-        st.dataframe(df_tampil, use_container_width=True)
+        
+        # Gunakan st.data_editor agar bisa langsung diedit di tabel
+        edited_df = st.data_editor(
+            df_tampil,
+            hide_index=True,
+            column_order=["tanggal", "tipe", "kategori", "nominal", "keterangan"],
+            column_config={
+                "tanggal": st.column_config.DateColumn("Tanggal"),
+                "tipe": st.column_config.SelectboxColumn("Tipe", options=["Pemasukan", "Pengeluaran"]),
+                "kategori": st.column_config.SelectboxColumn("Kategori", options=["Gaji", "Makanan", "Transportasi", "Utilitas", "Hiburan", "Investasi", "Lainnya"]),
+                "nominal": st.column_config.NumberColumn("Nominal", format="Rp %d"),
+                "id": None # Sembunyikan kolom ID
+            },
+            num_rows="dynamic", # Memungkinkan penambahan baris langsung dari tabel
+            key="data_editor",
+            use_container_width=True
+        )
+
+        # Logika untuk menyimpan perubahan (Edit)
+        if st.button("💾 Simpan Perubahan Tabel"):
+            # Konversi kembali DF yang diedit ke bentuk dictionary/JSON
+            # Pastikan format tanggal kembali ke string
+            edited_df['tanggal'] = edited_df['tanggal'].astype(str)
+            updated_data = edited_df.to_dict('records')
+            
+            # Pastikan ID tetap ada atau ter-generate jika baris baru ditambah manual
+            for item in updated_data:
+                if 'id' not in item or pd.isna(item['id']):
+                     item['id'] = str(uuid.uuid4())
+            
+            st.session_state.data = updated_data
+            if save_data(updated_data):
+                st.success("Perubahan tabel berhasil disimpan ke cloud!")
+                st.rerun()
+                
+        # Logika Khusus Hapus Data
+        st.markdown("Atau hapus spesifik transaksi:")
+        hapus_col1, hapus_col2 = st.columns([3, 1])
+        with hapus_col1:
+            opsi_hapus = {f"{row['tanggal']} | {row['tipe']} - Rp {row['nominal']:,.0f} ({row['keterangan']})": row['id'] 
+                          for index, row in df_tampil.iterrows() if pd.notna(row.get('id'))}
+            pilihan_hapus = st.selectbox("Pilih transaksi yang ingin dihapus:", options=list(opsi_hapus.keys()))
+        with hapus_col2:
+            st.write("")
+            st.write("") # Spacer agar tombol sejajar
+            if st.button("🗑️ Hapus", type="primary", use_container_width=True):
+                if pilihan_hapus:
+                    id_target = opsi_hapus[pilihan_hapus]
+                    delete_transaction(id_target)
+                    st.rerun()
+
     else:
         st.info("Belum ada data transaksi. Silakan input transaksi pertama Anda!")
